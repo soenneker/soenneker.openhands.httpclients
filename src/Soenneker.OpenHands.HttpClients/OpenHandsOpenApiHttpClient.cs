@@ -16,9 +16,9 @@ public sealed class OpenHandsOpenApiHttpClient : IOpenHandsOpenApiHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _clientId = $"{nameof(OpenHandsOpenApiHttpClient)}:{Guid.NewGuid():N}";
+    private readonly string _clientId = CreateCacheKey();
 
-    private const string _prodBaseUrl = "https://app.all-hands.dev";
+    private static readonly Uri _prodBaseAddress = new("https://app.all-hands.dev");
 
     public OpenHandsOpenApiHttpClient(IHttpClientCache httpClientCache, IConfiguration config)
     {
@@ -28,22 +28,30 @@ public sealed class OpenHandsOpenApiHttpClient : IOpenHandsOpenApiHttpClient
 
     public ValueTask<HttpClient> Get(CancellationToken cancellationToken = default)
     {
-        return _httpClientCache.Get(_clientId, (config: _config, baseUrl: _config["OpenHands:ClientBaseUrl"] ?? _prodBaseUrl), static state =>
+        return _httpClientCache.Get(_clientId, _config, static config =>
         {
-            var apiKey = state.config.GetStringStrict("OpenHands:ApiKey");
-            string authHeaderName = state.config["OpenHands:AuthHeaderName"] ?? "Authorization";
-            string authHeaderValueTemplate = state.config["OpenHands:AuthHeaderValueTemplate"] ?? "Bearer {token}";
-            string authHeaderValue = authHeaderValueTemplate.Replace("{token}", apiKey, StringComparison.Ordinal);
+            string? baseUrl = config["OpenHands:ClientBaseUrl"];
+            var apiKey = config.GetStringStrict("OpenHands:ApiKey");
+            string authHeaderName = config["OpenHands:AuthHeaderName"] ?? "Authorization";
+            string? template = config["OpenHands:AuthHeaderValueTemplate"];
+            string authHeaderValue = template is null ? "Bearer " + apiKey : template.Replace("{token}", apiKey, StringComparison.Ordinal);
 
             return new HttpClientOptions
             {
-                BaseAddress = new Uri(state.baseUrl),
+                BaseAddress = baseUrl is null ? _prodBaseAddress : new Uri(baseUrl),
                 DefaultRequestHeaders = new Dictionary<string, string>
                 {
                     {authHeaderName, authHeaderValue},
                 }
             };
         }, cancellationToken);
+    }
+
+    private static string CreateCacheKey()
+    {
+        Span<byte> bytes = stackalloc byte[16];
+        Guid.NewGuid().TryWriteBytes(bytes);
+        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
