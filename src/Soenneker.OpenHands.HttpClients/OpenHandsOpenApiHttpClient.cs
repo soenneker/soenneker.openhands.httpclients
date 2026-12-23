@@ -8,6 +8,7 @@ using Soenneker.Dtos.HttpClientOptions;
 using Soenneker.Extensions.Configuration;
 using Soenneker.OpenHands.HttpClients.Abstract;
 using Soenneker.Utils.HttpClientCache.Abstract;
+using Soenneker.Utils.HttpClientCache;
 
 namespace Soenneker.OpenHands.HttpClients;
 
@@ -16,7 +17,7 @@ public sealed class OpenHandsOpenApiHttpClient : IOpenHandsOpenApiHttpClient
 {
     private readonly IHttpClientCache _httpClientCache;
     private readonly IConfiguration _config;
-    private readonly string _clientId = CreateCacheKey();
+    private readonly string _clientId = HttpClientCacheKey.Create();
 
     private static readonly Uri _prodBaseAddress = new("https://app.all-hands.dev");
 
@@ -45,13 +46,6 @@ public sealed class OpenHandsOpenApiHttpClient : IOpenHandsOpenApiHttpClient
                 }
             };
         }, cancellationToken);
-    }
-
-    private static string CreateCacheKey()
-    {
-        Span<byte> bytes = stackalloc byte[16];
-        Guid.NewGuid().TryWriteBytes(bytes);
-        return System.Buffers.Text.Base64Url.EncodeToString(bytes);
     }
 
     public void Dispose()
